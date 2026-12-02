@@ -1,0 +1,49 @@
+# Artefatti di rete generati da scripts/generate_network.bat
+network/crypto-config/
+network/genesis.block
+network/dapa-channel.tx
+network/dapa-channel.block
+
+# Artefatti ZoKrates generati a runtime (witness e prove)
+circuits/**/runtime/
+circuits/**/witness
+circuits/**/out.r1cs
+circuits/**/out.wtns
+*.wtns
+
+# Binari Go
+chaincode/dapa_chaincode
+chaincode/*.exe
+chaincode/*.test
+
+# Portafoglio locale dei veicoli simulati (chiavi segrete)
+client/.wallet/
+
+# Quote della chiave di soglia dei validatori (segrete, generate dal DKG)
+client/.validators/
+
+# Python
+**/__pycache__/
+*.pyc
+
+# IDE e file di sistema
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Note locali (Obsidian / checklist) e documenti personali
+docs/PROJECT_SCOPE.MD
+docs/TODO.MD
+docs/*.pdf
+
+# Log locali
+logs/
+/abi.json
+/out.r1cs
+
+# Esecuzioni rapide del benchmark (le esecuzioni complete in results/ sono dati grezzi da versionare)
+results/*_quick/
+# Figure intermedie di ogni esecuzione (quelle del report sono in docs/figures/)
+results/*/*.png
+results/*/PERFORMANCE_REPORT.md

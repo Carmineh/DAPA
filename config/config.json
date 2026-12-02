@@ -1,0 +1,12 @@
+{
+  "merkle_tree": {
+    "height": 16,
+    "crypto_algorithm": "Poseidon",
+    "dummy_value": "0"
+  },
+  "threshold": {
+    "validators": 4,
+    "quorum": 3,
+    "scheme": "ElGamal su BabyJubJub, chiave generata con DKG di Feldman"
+  }
+}

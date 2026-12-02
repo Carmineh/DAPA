@@ -1,0 +1,37 @@
+import "hashes/poseidon/poseidon" as poseidon;
+import "ecc/babyjubjubParams" as context;
+from "ecc/babyjubjubParams" import BabyJubJubParams;
+import "ecc/edwardsScalarMult" as scalarMult;
+import "utils/pack/bool/nonStrictUnpack256" as unpack256;
+
+def main(
+    private field chiave_segreta,
+    private field[8] percorso_fratelli,
+    private bool[8] selettori,
+    private field casualita,
+    field id_evento,
+    field[2] pk
+) -> (field, field, field[2], field) {
+    // 1. Foglia del veicolo e nullifier
+    field mia_foglia = poseidon([chiave_segreta, 0]);
+    field nullifier_calcolato = poseidon([chiave_segreta, id_evento]);
+
+    // 2. Percorso Merkle fino alla radice
+    field lvl0 = if selettori[0] { poseidon([percorso_fratelli[0], mia_foglia]) } else { poseidon([mia_foglia, percorso_fratelli[0]]) };
+    field lvl1 = if selettori[1] { poseidon([percorso_fratelli[1], lvl0]) } else { poseidon([lvl0, percorso_fratelli[1]]) };
+    field lvl2 = if selettori[2] { poseidon([percorso_fratelli[2], lvl1]) } else { poseidon([lvl1, percorso_fratelli[2]]) };
+    field lvl3 = if selettori[3] { poseidon([percorso_fratelli[3], lvl2]) } else { poseidon([lvl2, percorso_fratelli[3]]) };
+    field lvl4 = if selettori[4] { poseidon([percorso_fratelli[4], lvl3]) } else { poseidon([lvl3, percorso_fratelli[4]]) };
+    field lvl5 = if selettori[5] { poseidon([percorso_fratelli[5], lvl4]) } else { poseidon([lvl4, percorso_fratelli[5]]) };
+    field lvl6 = if selettori[6] { poseidon([percorso_fratelli[6], lvl5]) } else { poseidon([lvl5, percorso_fratelli[6]]) };
+    field lvl7 = if selettori[7] { poseidon([percorso_fratelli[7], lvl6]) } else { poseidon([lvl6, percorso_fratelli[7]]) };
+
+    // 3. Cifratura ElGamal della foglia sotto la chiave del consorzio
+    BabyJubJubParams ctx = context();
+    bool[256] r_bits = unpack256(casualita);
+    field[2] c1 = scalarMult(r_bits, [ctx.Gu, ctx.Gv], ctx);
+    field[2] chiave_condivisa = scalarMult(r_bits, pk, ctx);
+    field c2 = mia_foglia + poseidon([chiave_condivisa[0], chiave_condivisa[1]]);
+
+    return (nullifier_calcolato, lvl7, c1, c2);
+}

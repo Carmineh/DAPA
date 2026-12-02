@@ -1,0 +1,189 @@
+Organizations:
+  - &OrdererOrg
+    Name: OrdererOrg
+    ID: OrdererMSP
+    MSPDir: crypto-config/ordererOrganizations/dapa.com/msp
+    Policies:
+      Readers:
+        Type: Signature
+        Rule: "OR('OrdererMSP.member')"
+      Writers:
+        Type: Signature
+        Rule: "OR('OrdererMSP.member')"
+      Admins:
+        Type: Signature
+        Rule: "OR('OrdererMSP.admin')"
+
+  - &RsuOrg
+    Name: RsuOrg
+    ID: RsuMSP
+    MSPDir: crypto-config/peerOrganizations/rsu.dapa.com/msp
+    Policies:
+      Readers:
+        Type: Signature
+        Rule: "OR('RsuMSP.admin', 'RsuMSP.peer', 'RsuMSP.client')"
+      Writers:
+        Type: Signature
+        Rule: "OR('RsuMSP.admin', 'RsuMSP.client')"
+      Admins:
+        Type: Signature
+        Rule: "OR('RsuMSP.admin')"
+      Endorsement:
+        Type: Signature
+        Rule: "OR('RsuMSP.peer')"
+
+  - &ManufAOrg
+    Name: ManufAOrg
+    ID: ManufAMSP
+    MSPDir: crypto-config/peerOrganizations/manufa.dapa.com/msp
+    Policies:
+      Readers:
+        Type: Signature
+        Rule: "OR('ManufAMSP.admin', 'ManufAMSP.peer', 'ManufAMSP.client')"
+      Writers:
+        Type: Signature
+        Rule: "OR('ManufAMSP.admin', 'ManufAMSP.client')"
+      Admins:
+        Type: Signature
+        Rule: "OR('ManufAMSP.admin')"
+      Endorsement:
+        Type: Signature
+        Rule: "OR('ManufAMSP.peer')"
+
+  - &ManufBOrg
+    Name: ManufBOrg
+    ID: ManufBMSP
+    MSPDir: crypto-config/peerOrganizations/manufb.dapa.com/msp
+    Policies:
+      Readers:
+        Type: Signature
+        Rule: "OR('ManufBMSP.admin', 'ManufBMSP.peer', 'ManufBMSP.client')"
+      Writers:
+        Type: Signature
+        Rule: "OR('ManufBMSP.admin', 'ManufBMSP.client')"
+      Admins:
+        Type: Signature
+        Rule: "OR('ManufBMSP.admin')"
+      Endorsement:
+        Type: Signature
+        Rule: "OR('ManufBMSP.peer')"
+
+  - &TransportOrg
+    Name: TransportOrg
+    ID: TransportMSP
+    MSPDir: crypto-config/peerOrganizations/transport.dapa.com/msp
+    Policies:
+      Readers:
+        Type: Signature
+        Rule: "OR('TransportMSP.admin', 'TransportMSP.peer', 'TransportMSP.client')"
+      Writers:
+        Type: Signature
+        Rule: "OR('TransportMSP.admin', 'TransportMSP.client')"
+      Admins:
+        Type: Signature
+        Rule: "OR('TransportMSP.admin')"
+      Endorsement:
+        Type: Signature
+        Rule: "OR('TransportMSP.peer')"
+
+Capabilities:
+  Channel: &ChannelCapabilities
+    V2_0: true
+  Orderer: &OrdererCapabilities
+    V2_0: true
+  Application: &ApplicationCapabilities
+    V2_0: true
+
+Application: &ApplicationDefaults
+  Organizations:
+  Policies:
+    Readers:
+      Type: ImplicitMeta
+      Rule: "ANY Readers"
+    Writers:
+      Type: ImplicitMeta
+      Rule: "ANY Writers"
+    Admins:
+      Type: ImplicitMeta
+      Rule: "MAJORITY Admins"
+    LifecycleEndorsement:
+      Type: ImplicitMeta
+      Rule: "MAJORITY Endorsement"
+    Endorsement:
+      Type: ImplicitMeta
+      Rule: "MAJORITY Endorsement"
+  Capabilities:
+    <<: *ApplicationCapabilities
+
+Orderer: &OrdererDefaults
+  OrdererType: etcdraft
+  # Tempo massimo di attesa prima di chiudere un blocco (default di Fabric: 2s).
+  # Modificabile con: python client/set_batch_timeout.py <valore>, poi riavviare la rete.
+  BatchTimeout: 2s
+  BatchSize:
+    MaxMessageCount: 500
+    AbsoluteMaxBytes: 10 MB
+    PreferredMaxBytes: 2 MB
+  Addresses:
+    - orderer.dapa.com:7050
+  EtcdRaft:
+    Consenters:
+      - Host: orderer.dapa.com
+        Port: 7050
+        ClientTLSCert: crypto-config/ordererOrganizations/dapa.com/orderers/orderer.dapa.com/tls/server.crt
+        ServerTLSCert: crypto-config/ordererOrganizations/dapa.com/orderers/orderer.dapa.com/tls/server.crt
+  Organizations:
+  Policies:
+    Readers:
+      Type: ImplicitMeta
+      Rule: "ANY Readers"
+    Writers:
+      Type: ImplicitMeta
+      Rule: "ANY Writers"
+    Admins:
+      Type: ImplicitMeta
+      Rule: "MAJORITY Admins"
+    BlockValidation:
+      Type: ImplicitMeta
+      Rule: "ANY Writers"
+  Capabilities:
+    <<: *OrdererCapabilities
+
+Channel: &ChannelDefaults
+  Policies:
+    Readers:
+      Type: ImplicitMeta
+      Rule: "ANY Readers"
+    Writers:
+      Type: ImplicitMeta
+      Rule: "ANY Writers"
+    Admins:
+      Type: ImplicitMeta
+      Rule: "MAJORITY Admins"
+  Capabilities:
+    <<: *ChannelCapabilities
+
+Profiles:
+  DapaGenesis:
+    <<: *ChannelDefaults
+    Orderer:
+      <<: *OrdererDefaults
+      Organizations:
+        - *OrdererOrg
+    Consortiums:
+      DapaConsortium:
+        Organizations:
+          - *RsuOrg
+          - *ManufAOrg
+          - *ManufBOrg
+          - *TransportOrg
+  DapaChannel:
+    Consortium: DapaConsortium
+    <<: *ChannelDefaults
+    Application:
+      <<: *ApplicationDefaults
+      Organizations:
+        - *RsuOrg
+        - *ManufAOrg
+        - *ManufBOrg
+        - *TransportOrg

@@ -1,0 +1,37 @@
+{
+  "started": "2026-10-28 12:13:00",
+  "mode": "full",
+  "label": "bt250ms",
+  "batch_timeout": "250ms",
+  "config": {
+    "proof_runs": {
+      "8": 300,
+      "16": 1000,
+      "24": 300
+    },
+    "verify_runs": 100,
+    "registration_runs": 100,
+    "anonymity_set": 100,
+    "reveal_runs": 30,
+    "throughput_clients": [
+      1,
+      4,
+      8,
+      16
+    ],
+    "throughput_tx_per_client": 5,
+    "exec_overhead_runs": 100,
+    "go_iterations": 1000
+  },
+  "host": {
+    "platform": "Windows-11-10.0.26300-SP0",
+    "processor": "Intel64 Family 6 Model 186 Stepping 2, GenuineIntel",
+    "cpu_count": 12,
+    "python": "3.12.5"
+  },
+  "docker": "28.4.0",
+  "docker_resources": "12 CPU, 8175939584 byte RAM",
+  "git_commit": "c33ad97",
+  "finished": "2026-10-28 13:24:31",
+  "duration_min": 71.5
+}

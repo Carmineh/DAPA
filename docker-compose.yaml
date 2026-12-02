@@ -1,0 +1,252 @@
+networks:
+  dapa_network:
+    name: dapa_network
+    driver: bridge
+
+services:
+  # ============================================================================
+  # ORDERING SERVICE (Raft Consensus - CON TLS ABILITATO)
+  # ============================================================================
+  orderer.dapa.com:
+    container_name: orderer.dapa.com
+    image: hyperledger/fabric-orderer:2.4
+    environment:
+      - FABRIC_LOGGING_SPEC=INFO
+      - ORDERER_GENERAL_LISTENADDRESS=0.0.0.0
+      - ORDERER_GENERAL_LISTENPORT=7050
+      - ORDERER_GENERAL_LOCALMSPID=OrdererMSP
+      - ORDERER_GENERAL_LOCALMSPDIR=/var/hyperledger/orderer/msp
+      - ORDERER_GENERAL_BOOTSTRAPMETHOD=file
+      - ORDERER_GENERAL_BOOTSTRAPFILE=/var/hyperledger/orderer/orderer.genesis.block
+      - ORDERER_GENERAL_TLS_ENABLED=true
+      - ORDERER_GENERAL_TLS_PRIVATEKEY=/var/hyperledger/orderer/tls/server.key
+      - ORDERER_GENERAL_TLS_CERTIFICATE=/var/hyperledger/orderer/tls/server.crt
+      - ORDERER_GENERAL_TLS_ROOTCAS=[/var/hyperledger/orderer/tls/ca.crt]
+      - ORDERER_GENERAL_CLUSTER_CLIENTCERTIFICATE=/var/hyperledger/orderer/tls/server.crt
+      - ORDERER_GENERAL_CLUSTER_CLIENTPRIVATEKEY=/var/hyperledger/orderer/tls/server.key
+      - ORDERER_GENERAL_CLUSTER_ROOTCAS=[/var/hyperledger/orderer/tls/ca.crt]
+    working_dir: /opt/gopath/src/github.com/hyperledger/fabric
+    command: orderer
+    volumes:
+      - ./network/genesis.block:/var/hyperledger/orderer/orderer.genesis.block
+      - ./network/crypto-config/ordererOrganizations/dapa.com/orderers/orderer.dapa.com/msp:/var/hyperledger/orderer/msp
+      - ./network/crypto-config/ordererOrganizations/dapa.com/orderers/orderer.dapa.com/tls/:/var/hyperledger/orderer/tls
+    ports:
+      - "7050:7050"
+    networks:
+      - dapa_network
+
+  # ============================================================================
+  # ORG 1: RSU CONSORTIUM
+  # ============================================================================
+  couchdb_org1:
+    container_name: couchdb_org1
+    image: couchdb:3.1.1
+    environment:
+      - COUCHDB_USER=admin
+      - COUCHDB_PASSWORD=adminpw
+    ports:
+      - "5984:5984"
+    networks:
+      - dapa_network
+
+  peer0.rsu.dapa.com:
+    container_name: peer0.rsu.dapa.com
+    image: hyperledger/fabric-peer:2.4
+    environment:
+      - CORE_VM_ENDPOINT=unix:///host/var/run/docker.sock
+      - CORE_VM_DOCKER_HOSTCONFIG_NETWORKMODE=dapa_network
+      - FABRIC_LOGGING_SPEC=INFO
+      - CORE_PEER_TLS_ENABLED=true
+      - CORE_PEER_ID=peer0.rsu.dapa.com
+      - CORE_PEER_ADDRESS=peer0.rsu.dapa.com:7051
+      - CORE_PEER_LISTENADDRESS=0.0.0.0:7051
+      - CORE_PEER_CHAINCODEADDRESS=peer0.rsu.dapa.com:7052
+      - CORE_PEER_CHAINCODELISTENADDRESS=0.0.0.0:7052
+      - CORE_PEER_TLS_CERT_FILE=/etc/hyperledger/fabric/tls/server.crt
+      - CORE_PEER_TLS_KEY_FILE=/etc/hyperledger/fabric/tls/server.key
+      - CORE_PEER_TLS_ROOTCERT_FILE=/etc/hyperledger/fabric/tls/ca.crt
+      - CORE_PEER_LOCALMSPID=RsuMSP
+      - CORE_PEER_MSPCONFIGPATH=/etc/hyperledger/fabric/msp
+      - CORE_LEDGER_STATE_STATEDATABASE=CouchDB
+      - CORE_LEDGER_STATE_COUCHDBCONFIG_COUCHDBADDRESS=couchdb_org1:5984
+      - CORE_LEDGER_STATE_COUCHDBCONFIG_USERNAME=admin
+      - CORE_LEDGER_STATE_COUCHDBCONFIG_PASSWORD=adminpw
+    depends_on:
+      - couchdb_org1
+    volumes:
+      - /var/run/:/host/var/run/
+      - ./network/crypto-config/peerOrganizations/rsu.dapa.com/peers/peer0.rsu.dapa.com/msp:/etc/hyperledger/fabric/msp
+      - ./network/crypto-config/peerOrganizations/rsu.dapa.com/peers/peer0.rsu.dapa.com/tls:/etc/hyperledger/fabric/tls
+    ports:
+      - "7051:7051"
+    networks:
+      - dapa_network
+
+  # ============================================================================
+  # ORG 2: MANUFACTURER A
+  # ============================================================================
+  couchdb_org2:
+    container_name: couchdb_org2
+    image: couchdb:3.1.1
+    environment:
+      - COUCHDB_USER=admin
+      - COUCHDB_PASSWORD=adminpw
+    ports:
+      - "6984:5984"
+    networks:
+      - dapa_network
+
+  peer0.manufa.dapa.com:
+    container_name: peer0.manufa.dapa.com
+    image: hyperledger/fabric-peer:2.4
+    environment:
+      - CORE_VM_ENDPOINT=unix:///host/var/run/docker.sock
+      - CORE_VM_DOCKER_HOSTCONFIG_NETWORKMODE=dapa_network
+      - FABRIC_LOGGING_SPEC=INFO
+      - CORE_PEER_TLS_ENABLED=true
+      - CORE_PEER_ID=peer0.manufa.dapa.com
+      - CORE_PEER_ADDRESS=peer0.manufa.dapa.com:8051
+      - CORE_PEER_LISTENADDRESS=0.0.0.0:8051
+      - CORE_PEER_CHAINCODEADDRESS=peer0.manufa.dapa.com:8052
+      - CORE_PEER_CHAINCODELISTENADDRESS=0.0.0.0:8052
+      - CORE_PEER_TLS_CERT_FILE=/etc/hyperledger/fabric/tls/server.crt
+      - CORE_PEER_TLS_KEY_FILE=/etc/hyperledger/fabric/tls/server.key
+      - CORE_PEER_TLS_ROOTCERT_FILE=/etc/hyperledger/fabric/tls/ca.crt
+      - CORE_PEER_LOCALMSPID=ManufAMSP
+      - CORE_PEER_MSPCONFIGPATH=/etc/hyperledger/fabric/msp
+      - CORE_LEDGER_STATE_STATEDATABASE=CouchDB
+      - CORE_LEDGER_STATE_COUCHDBCONFIG_COUCHDBADDRESS=couchdb_org2:5984
+      - CORE_LEDGER_STATE_COUCHDBCONFIG_USERNAME=admin
+      - CORE_LEDGER_STATE_COUCHDBCONFIG_PASSWORD=adminpw
+    volumes:
+      - /var/run/:/host/var/run/
+      - ./network/crypto-config/peerOrganizations/manufa.dapa.com/peers/peer0.manufa.dapa.com/msp:/etc/hyperledger/fabric/msp
+      - ./network/crypto-config/peerOrganizations/manufa.dapa.com/peers/peer0.manufa.dapa.com/tls:/etc/hyperledger/fabric/tls
+    ports:
+      - "8051:8051"
+    networks:
+      - dapa_network
+
+  # ============================================================================
+  # ORG 3: MANUFACTURER B
+  # ============================================================================
+  couchdb_org3:
+    container_name: couchdb_org3
+    image: couchdb:3.1.1
+    environment:
+      - COUCHDB_USER=admin
+      - COUCHDB_PASSWORD=adminpw
+    ports:
+      - "7984:5984"
+    networks:
+      - dapa_network
+
+  peer0.manufb.dapa.com:
+    container_name: peer0.manufb.dapa.com
+    image: hyperledger/fabric-peer:2.4
+    environment:
+      - CORE_VM_ENDPOINT=unix:///host/var/run/docker.sock
+      - CORE_VM_DOCKER_HOSTCONFIG_NETWORKMODE=dapa_network
+      - FABRIC_LOGGING_SPEC=INFO
+      - CORE_PEER_TLS_ENABLED=true
+      - CORE_PEER_ID=peer0.manufb.dapa.com
+      - CORE_PEER_ADDRESS=peer0.manufb.dapa.com:9051
+      - CORE_PEER_LISTENADDRESS=0.0.0.0:9051
+      - CORE_PEER_CHAINCODEADDRESS=peer0.manufb.dapa.com:9052
+      - CORE_PEER_CHAINCODELISTENADDRESS=0.0.0.0:9052
+      - CORE_PEER_TLS_CERT_FILE=/etc/hyperledger/fabric/tls/server.crt
+      - CORE_PEER_TLS_KEY_FILE=/etc/hyperledger/fabric/tls/server.key
+      - CORE_PEER_TLS_ROOTCERT_FILE=/etc/hyperledger/fabric/tls/ca.crt
+      - CORE_PEER_LOCALMSPID=ManufBMSP
+      - CORE_PEER_MSPCONFIGPATH=/etc/hyperledger/fabric/msp
+      - CORE_LEDGER_STATE_STATEDATABASE=CouchDB
+      - CORE_LEDGER_STATE_COUCHDBCONFIG_COUCHDBADDRESS=couchdb_org3:5984
+      - CORE_LEDGER_STATE_COUCHDBCONFIG_USERNAME=admin
+      - CORE_LEDGER_STATE_COUCHDBCONFIG_PASSWORD=adminpw
+    volumes:
+      - /var/run/:/host/var/run/
+      - ./network/crypto-config/peerOrganizations/manufb.dapa.com/peers/peer0.manufb.dapa.com/msp:/etc/hyperledger/fabric/msp
+      - ./network/crypto-config/peerOrganizations/manufb.dapa.com/peers/peer0.manufb.dapa.com/tls:/etc/hyperledger/fabric/tls
+    ports:
+      - "9051:9051"
+    networks:
+      - dapa_network
+
+  # ============================================================================
+  # ORG 4: TRANSPORT AUTHORITY
+  # ============================================================================
+  couchdb_org4:
+    container_name: couchdb_org4
+    image: couchdb:3.1.1
+    environment:
+      - COUCHDB_USER=admin
+      - COUCHDB_PASSWORD=adminpw
+    ports:
+      - "8984:5984"
+    networks:
+      - dapa_network
+
+  peer0.transport.dapa.com:
+    container_name: peer0.transport.dapa.com
+    image: hyperledger/fabric-peer:2.4
+    environment:
+      - CORE_VM_ENDPOINT=unix:///host/var/run/docker.sock
+      - CORE_VM_DOCKER_HOSTCONFIG_NETWORKMODE=dapa_network
+      - FABRIC_LOGGING_SPEC=INFO
+      - CORE_PEER_TLS_ENABLED=true
+      - CORE_PEER_ID=peer0.transport.dapa.com
+      - CORE_PEER_ADDRESS=peer0.transport.dapa.com:10051
+      - CORE_PEER_LISTENADDRESS=0.0.0.0:10051
+      - CORE_PEER_CHAINCODEADDRESS=peer0.transport.dapa.com:10052
+      - CORE_PEER_CHAINCODELISTENADDRESS=0.0.0.0:10052
+      - CORE_PEER_TLS_CERT_FILE=/etc/hyperledger/fabric/tls/server.crt
+      - CORE_PEER_TLS_KEY_FILE=/etc/hyperledger/fabric/tls/server.key
+      - CORE_PEER_TLS_ROOTCERT_FILE=/etc/hyperledger/fabric/tls/ca.crt
+      - CORE_PEER_LOCALMSPID=TransportMSP
+      - CORE_PEER_MSPCONFIGPATH=/etc/hyperledger/fabric/msp
+      - CORE_LEDGER_STATE_STATEDATABASE=CouchDB
+      - CORE_LEDGER_STATE_COUCHDBCONFIG_COUCHDBADDRESS=couchdb_org4:5984
+      - CORE_LEDGER_STATE_COUCHDBCONFIG_USERNAME=admin
+      - CORE_LEDGER_STATE_COUCHDBCONFIG_PASSWORD=adminpw
+    volumes:
+      - /var/run/:/host/var/run/
+      - ./network/crypto-config/peerOrganizations/transport.dapa.com/peers/peer0.transport.dapa.com/msp:/etc/hyperledger/fabric/msp
+      - ./network/crypto-config/peerOrganizations/transport.dapa.com/peers/peer0.transport.dapa.com/tls:/etc/hyperledger/fabric/tls
+    ports:
+      - "10051:10051"
+    networks:
+      - dapa_network
+
+  # ============================================================================
+  # CLI ORCHESTRATOR
+  # ============================================================================
+  cli:
+    container_name: dapa_cli
+    image: hyperledger/fabric-tools:2.4
+    tty: true
+    stdin_open: true
+    environment:
+      - GOPATH=/opt/gopath
+      - CORE_VM_ENDPOINT=unix:///host/var/run/docker.sock
+      - FABRIC_LOGGING_SPEC=INFO
+      - CORE_PEER_ID=cli
+      - CORE_PEER_ADDRESS=peer0.rsu.dapa.com:7051
+      - CORE_PEER_LOCALMSPID=RsuMSP
+      - CORE_PEER_TLS_ENABLED=true
+      - CORE_PEER_TLS_ROOTCERT_FILE=/opt/gopath/src/github.com/hyperledger/fabric/peer/crypto/peerOrganizations/rsu.dapa.com/peers/peer0.rsu.dapa.com/tls/ca.crt
+      - CORE_PEER_MSPCONFIGPATH=/opt/gopath/src/github.com/hyperledger/fabric/peer/crypto/peerOrganizations/rsu.dapa.com/users/Admin@rsu.dapa.com/msp
+    working_dir: /opt/gopath/src/github.com/hyperledger/fabric/peer
+    volumes:
+      - /var/run/:/host/var/run/
+      - ./chaincode:/opt/gopath/src/chaincode
+      - ./network/crypto-config:/opt/gopath/src/github.com/hyperledger/fabric/peer/crypto/
+      - ./network/dapa-channel.tx:/opt/gopath/src/github.com/hyperledger/fabric/peer/dapa-channel.tx
+    depends_on:
+      - orderer.dapa.com
+      - peer0.rsu.dapa.com
+      - peer0.manufa.dapa.com
+      - peer0.manufb.dapa.com
+      - peer0.transport.dapa.com
+    networks:
+      - dapa_network

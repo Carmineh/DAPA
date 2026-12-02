@@ -1,0 +1,10 @@
+# Normalizza i fine riga nel repository (LF), mantenendo CRLF per gli script Windows
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# File binari
+*.png binary
+*.pdf binary
+*.key binary
+circuits/**/out binary
