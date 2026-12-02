@@ -257,7 +257,7 @@ def generate(run_dir=None, compare_dirs=None):
     L += table(['Voce', 'Valore'], [
         ['Sistema', host.get('platform')],
         ['CPU logiche (host)', host.get('cpu_count')],
-        ['Docker', f"{meta.get('docker')} — {meta.get('docker_resources')}"],
+        ['Docker', f"{meta.get('docker')}, {meta.get('docker_resources')}"],
         ['Python (client)', host.get('python')],
         ['Go (misure crittografiche)', f"{go.get('env', {}).get('go')} ({go.get('env', {}).get('cpus')} CPU visibili)"],
         ['Rete Fabric', '4 organizzazioni, 1 peer ciascuna, 1 orderer Raft, CouchDB, endorsement 3 peer'],

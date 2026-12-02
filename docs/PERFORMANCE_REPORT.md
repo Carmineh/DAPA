@@ -8,7 +8,7 @@ Report generato automaticamente da `client/report.py` a partire dai dati grezzi 
 | --- | --- |
 | Sistema | Windows-11-10.0.26300-SP0 |
 | CPU logiche (host) | 12 |
-| Docker | 28.4.0 — 12 CPU, 8175939584 byte RAM |
+| Docker | 28.4.0, 12 CPU, 8175939584 byte RAM |
 | Python (client) | 3.12.5 |
 | Go (misure crittografiche) | go1.18.10 (12 CPU visibili) |
 | Rete Fabric | 4 organizzazioni, 1 peer ciascuna, 1 orderer Raft, CouchDB, endorsement 3 peer |

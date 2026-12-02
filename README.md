@@ -1,143 +1,163 @@
-# DAPA — Decentralized Anonymous Authentication with Privacy-Preserving Accountability
-
-Prototipo di tesi magistrale: autenticazione anonima di veicoli verso le RSU tramite zk-SNARK (Groth16),
-con de-anonimizzazione a soglia (ElGamal su BabyJubJub, chiave generata con DKG, t = 3 su n = 4)
-gestita da un consorzio Hyperledger Fabric al posto di una Trusted Authority.
-
-Il progetto accompagna la tesi di Laurea Magistrale in Informatica *DAPA: autenticazione anonima
-decentralizzata con accountability a soglia per veicoli connessi* (Università degli Studi di Salerno,
-A.A. 2026/2027). È uno **studio di fattibilità**: il codice serve a dimostrare l'architettura e a
-misurarne i costi, non è pensato per l'uso in produzione (vedi [Note di sicurezza](#note-di-sicurezza)).
-
-## Risultati principali
-
-Misure su un singolo PC (Intel Core i5-13420H, 16 GB RAM), BatchTimeout 250 ms, albero di altezza 16.
-Report completo in [`docs/PERFORMANCE_REPORT.md`](docs/PERFORMANCE_REPORT.md), dati grezzi in `results/`.
-
-| Operazione | Media |
-|---|---|
-| Generazione della prova (veicolo) | 1,73 s |
-| Verifica Groth16 (sola crittografia) | 3,6 ms |
-| Verifica tramite Fabric, senza / con commit | 241 ms / 550 ms |
-| Registrazione di un veicolo | 808 ms |
-| Reveal a soglia (contributi in parallelo) | 2,15 s |
-| Throughput con 16 RSU concorrenti (limite inferiore) | 22,6 aut./s |
-| Occupazione del registro per veicolo | 2325 B |
-
-## Struttura
-
-```
-chaincode/        Smart contract Go (registrazione, verifica Groth16 on-chain, revoca, reveal a soglia)
-  access_control.go   ruoli e organizzazioni autorizzate per ogni funzione
-  accountability.go   DKG, report di misconduct e reveal a soglia
-  babyjub.go          curva BabyJubJub (chiave di soglia, decifrature parziali)
-  merkle_tree.go      albero Merkle dei veicoli mantenuto on-chain
-  poseidon*.go        hash Poseidon identico a quello di ZoKrates
-  field.go            elementi di campo BN254 e legame prova/argomenti
-  zk_verifier.go      verificatore Groth16 (pairing BN254)
-  *_test.go, testdata/  test (go test ./...)
-circuits/         Circuito ZoKrates per le altezze 8, 16, 24 + chiavi del trusted setup
-  generate_circuits.py  genera il circuito (.zok) e rigenera chiavi e circuito compilato
-client/
-  dapa/           libreria condivisa: config, Fabric, Poseidon, BabyJubJub, soglia, ZKP, portafoglio veicoli
-  setup.py        setup on-chain (alberi Merkle, verification key, DKG), lanciato da startup.bat
-  check.py        controllo end-to-end (check.bat), scrive logs/check.log
-  demo.py         demo interattiva
-  benchmark.py    misure di prestazione -> results/<data_ora>_<etichetta>/ (dati grezzi)
-  report.py       genera docs/PERFORMANCE_REPORT.md e docs/figures/ dai dati grezzi
-  set_batch_timeout.py  imposta il BatchTimeout dell'orderer in network/configtx.yaml
-config/           parametri (altezza dell'albero, soglia t su n)
-network/          configurazione Fabric (configtx.yaml, crypto-config.yaml) e artefatti generati
-scripts/          script Windows di gestione della rete
-docs/             report delle prestazioni e figure
-results/          dati grezzi dei benchmark completi (samples.csv, go_measures.json, meta.json)
-docker-compose.yaml
-startup.bat           reset completo della rete + deploy del chaincode + setup on-chain
-check.bat             controllo end-to-end sulla rete avviata
-generate_circuits.bat rigenera circuiti e chiavi
-benchmark.bat         benchmark completo (BatchTimeout 2s e 250ms) + report
-benchmark_quick.bat   benchmark rapido per verificare la pipeline
-```
-
-## Organizzazioni e ruoli
-
-| Organizzazione | MSP | Ruoli nel chaincode |
-|---|---|---|
-| RSU Consortium | `RsuMSP` | verifica delle prove (`VerifyProof`), testimone di misconduct, validatore |
-| Manufacturer A | `ManufAMSP` | registrazione veicoli, validatore |
-| Manufacturer B | `ManufBMSP` | registrazione veicoli, validatore |
-| Transport Authority | `TransportMSP` | revoca, Law Enforcement (`RequestReveal`), alberi Merkle e verification key (solo admin), validatore |
-
-L'identità del chiamante è sempre ricavata dal certificato che firma la transazione, mai dagli argomenti.
-Ogni validatore custodisce una sola quota della chiave di soglia: `t = 3` su `n = 4`.
-
-## Albero Merkle on-chain
-
-- Foglia di un veicolo: `Poseidon(sk, 0)`, inviata come `pkCommitment` in registrazione.
-- Il chaincode inserisce la foglia a ogni registrazione e ricalcola la radice: ogni peer ripete lo
-  stesso calcolo, quindi nessuna organizzazione può pubblicare una radice arbitraria.
-- Sottoalberi vuoti e foglie revocate valgono 0.
-- Il veicolo legge il proprio percorso con `GetMerkleProof(altezza, leafIndex)` e genera la prova.
-- Le radici restano valide 24 ore; una revoca invalida tutte le radici precedenti.
-- Sono mantenuti alberi di altezza 8, 16 e 24 (capacità 256, 65.536 e 16,7 milioni di veicoli):
-  ogni registrazione inserisce la foglia in tutti. Con l'albero da 8 la rete accetta al massimo
-  256 veicoli: superato il limite, va resettata con `startup.bat`.
-
-## Accountability a soglia
-
-- **DKG** (`setup.py`): i 4 validatori generano con Feldman la chiave pubblica di soglia `PK`;
-  la chiave privata non esiste intera da nessuna parte, ognuno ne conosce una quota.
-- **Autenticazione**: il circuito produce anche `C1 = r*G`, `C2 = foglia + Poseidon(r*PK)` e
-  dimostra che cifrano proprio la foglia del veicolo; il chaincode le salva con il nullifier.
-- **Misconduct**: due RSU distinte firmano il report (`WitnessMisconduct`), la Law Enforcement
-  (Transport) apre la richiesta (`RequestReveal`).
-- **Reveal**: 3 validatori su 4 pubblicano `D_j = s_j*C1` (`SubmitPartialDecryption`); il chaincode
-  combina i contributi, ricava la foglia e indica il veicolo e il costruttore che lo ha registrato.
-- Semplificazioni dello studio di fattibilità: nessuna prova di correttezza (DLEQ) delle
-  decifrature parziali (un contributo errato fa fallire la richiesta), identità rivelata visibile
-  al consorzio (estensione: private data collection), distribuzione privata delle quote del DKG
-  simulata localmente (`client/.validators/`).
-
-## Avvio
-
-Prerequisiti: Docker Desktop, Python 3.9+, immagini `hyperledger/fabric-*:2.4` e `zokrates/zokrates`.
-
-```bat
-startup.bat                 :: genera certificati, avvia la rete, crea il canale, installa il chaincode,
-                            :: inizializza alberi Merkle e verification key (client/setup.py)
-check.bat                   :: controllo end-to-end, scrive logs/check.log
-cd client
-python demo.py              :: demo interattiva
-```
-
-Benchmark: `benchmark.bat` riavvia la rete con BatchTimeout 2s e 250ms, misura entrambe le configurazioni
-e genera il report (2-3 ore); `benchmark_quick.bat` è una prova rapida. Per rigenerare il report dai dati
-già raccolti: `cd client` e `python report.py --labels bt250ms bt2s`.
-
-Test del chaincode (non richiedono la rete):
-
-```bat
-cd chaincode
-go test ./...
-```
-
-Per rigenerare circuiti e chiavi: `generate_circuits.bat` (o `python circuits/generate_circuits.py`),
-poi `startup.bat`.
-Una nuova verification key va caricata solo su un ledger pulito (la chiave è write-once).
-
-## Note di sicurezza
-
-Il prototipo contiene semplificazioni volute, discusse nella tesi:
-
-- il trusted setup del circuito è eseguito da un solo soggetto e le chiavi in `circuits/` servono
-  solo a riprodurre le misure;
-- certificati e chiavi della rete Fabric sono generati localmente da `startup.bat` e non sono
-  inclusi nella repository; le credenziali di CouchDB in `docker-compose.yaml` sono quelle di
-  sviluppo di Fabric;
-- la distribuzione delle quote del DKG è simulata (`client/.validators/`, escluso da git) e le
-  decifrature parziali non sono accompagnate da prove di correttezza;
-- la rete usa un solo orderer Raft e il ruolo di Law Enforcement è assegnato all'autorità dei trasporti.
-
-## Licenza
-
-Distribuito con licenza MIT: vedi [`LICENSE`](LICENSE).
+# DAPA: Decentralized Anonymous Authentication with Privacy-Preserving Accountability
+
+Prototype developed for a Master's thesis in Computer Science at the University of Salerno
+(A.Y. 2026/2027).
+
+DAPA lets vehicles authenticate anonymously to Road Side Units (RSUs) with zk-SNARKs (Groth16),
+while still allowing a misbehaving vehicle to be identified. Identity disclosure is not held by a
+single Trusted Authority: it requires the cooperation of a threshold of organizations (t = 3 out of
+n = 4) running a Hyperledger Fabric consortium. Each proof carries an ElGamal encryption of the
+vehicle's identity on BabyJubJub, under a consortium key generated with a distributed key
+generation (DKG) protocol.
+
+This is a **feasibility study**: the code demonstrates the architecture and measures its costs, and
+it is not meant for production use (see [Security notes](#security-notes)).
+
+## Key results
+
+Measured on a single laptop (Intel Core i5-13420H, 16 GB RAM), orderer BatchTimeout 250 ms, Merkle
+tree of height 16. The full report is in [`docs/PERFORMANCE_REPORT.md`](docs/PERFORMANCE_REPORT.md)
+and the raw data is in `results/`.
+
+| Operation | Mean |
+| --- | --- |
+| Proof generation (vehicle) | 1.73 s |
+| Groth16 verification (cryptography only) | 3.6 ms |
+| Verification through Fabric, without commit | 241 ms |
+| Verification through Fabric, with commit (replay protection) | 550 ms |
+| Vehicle registration | 808 ms |
+| Threshold reveal (parallel contributions) | 2.15 s |
+| Throughput with 16 concurrent RSUs (lower bound) | 22.6 auth/s |
+| Ledger storage per vehicle | 2325 B |
+
+## Repository structure
+
+| Path | Content |
+| --- | --- |
+| `chaincode/` | Go smart contract: registration, on-chain Groth16 verification, revocation, threshold reveal |
+| `chaincode/access_control.go` | Roles and organizations allowed to call each function |
+| `chaincode/accountability.go` | DKG, misconduct reports and threshold reveal |
+| `chaincode/babyjub.go` | BabyJubJub curve (threshold key, partial decryptions) |
+| `chaincode/merkle_tree.go` | Vehicle Merkle tree maintained on-chain |
+| `chaincode/poseidon*.go` | Poseidon hash, identical to the ZoKrates implementation |
+| `chaincode/field.go` | BN254 field elements and binding between proof and arguments |
+| `chaincode/zk_verifier.go` | Groth16 verifier (BN254 pairing) |
+| `chaincode/*_test.go`, `chaincode/testdata/` | Unit tests (`go test ./...`) |
+| `circuits/` | ZoKrates circuit for tree heights 8, 16 and 24, with trusted setup keys |
+| `circuits/generate_circuits.py` | Generates the `.zok` circuit and recompiles circuit and keys |
+| `client/dapa/` | Shared library: config, Fabric, Poseidon, BabyJubJub, threshold crypto, ZKP, vehicle wallet |
+| `client/setup.py` | On-chain setup (Merkle trees, verification key, DKG), run by `startup.bat` |
+| `client/check.py` | End-to-end check (`check.bat`), writes `logs/check.log` |
+| `client/demo.py` | Interactive demo |
+| `client/benchmark.py` | Performance measurements, raw data in `results/<timestamp>_<label>/` |
+| `client/report.py` | Builds `docs/PERFORMANCE_REPORT.md` and `docs/figures/` from the raw data |
+| `client/set_batch_timeout.py` | Sets the orderer BatchTimeout in `network/configtx.yaml` |
+| `config/` | Parameters (tree height, threshold t of n) |
+| `network/` | Fabric configuration (`configtx.yaml`, `crypto-config.yaml`) and generated artifacts |
+| `scripts/` | Windows scripts to manage the network |
+| `docs/` | Performance report and figures |
+| `results/` | Raw data of the full benchmark runs |
+
+Top-level scripts:
+
+| Script | Purpose |
+| --- | --- |
+| `startup.bat` | Full network reset, chaincode deployment and on-chain setup |
+| `check.bat` | End-to-end check on the running network |
+| `generate_circuits.bat` | Regenerates circuits and keys |
+| `benchmark.bat` | Full benchmark (BatchTimeout 2 s and 250 ms) and report |
+| `benchmark_quick.bat` | Quick benchmark to check the pipeline |
+
+## Organizations and roles
+
+| Organization | MSP | Roles in the chaincode |
+| --- | --- | --- |
+| RSU Consortium | `RsuMSP` | Proof verification (`VerifyProof`), misconduct witness, validator |
+| Manufacturer A | `ManufAMSP` | Vehicle registration, validator |
+| Manufacturer B | `ManufBMSP` | Vehicle registration, validator |
+| Transport Authority | `TransportMSP` | Revocation, Law Enforcement (`RequestReveal`), Merkle trees and verification key (admin only), validator |
+
+The caller's identity is always taken from the certificate that signs the transaction, never from
+the transaction arguments. Each validator holds a single share of the threshold key.
+
+## On-chain Merkle tree
+
+- A vehicle's leaf is `Poseidon(sk, 0)`, sent as `pkCommitment` at registration.
+- The chaincode inserts the leaf at each registration and recomputes the root. Every peer repeats
+  the same computation, so no organization can publish an arbitrary root.
+- Empty subtrees and revoked leaves are 0.
+- The vehicle reads its path with `GetMerkleProof(height, leafIndex)` and generates the proof.
+- Roots stay valid for 24 hours; a revocation invalidates all previous roots.
+- Trees of height 8, 16 and 24 are kept (capacity 256, 65,536 and 16.7 million vehicles), and each
+  registration inserts the leaf in all of them. With the height-8 tree the network accepts at most
+  256 vehicles; after that it must be reset with `startup.bat`.
+
+## Threshold accountability
+
+1. **DKG** (`setup.py`): the 4 validators generate the threshold public key `PK` with Feldman's
+   scheme. The private key never exists in one place; each validator knows one share.
+2. **Authentication**: the circuit also outputs `C1 = r*G` and `C2 = leaf + Poseidon(r*PK)` and
+   proves that they encrypt the vehicle's own leaf. The chaincode stores them with the nullifier.
+3. **Misconduct**: two distinct RSUs sign the report (`WitnessMisconduct`), then Law Enforcement
+   (Transport) opens the request (`RequestReveal`).
+4. **Reveal**: 3 of the 4 validators publish `D_j = s_j*C1` (`SubmitPartialDecryption`). The
+   chaincode combines the contributions, recovers the leaf and returns the vehicle and the
+   manufacturer that registered it (`FinalizeReveal`).
+
+## Getting started
+
+Prerequisites: Docker Desktop, Python 3.9+, the `hyperledger/fabric-*:2.4` and `zokrates/zokrates`
+images, and Go for the chaincode tests.
+
+```bat
+:: generate certificates, start the network, create the channel, install the chaincode,
+:: initialize Merkle trees and verification key (client/setup.py)
+startup.bat
+
+:: end-to-end check, writes logs/check.log
+check.bat
+
+:: interactive demo
+cd client
+python demo.py
+```
+
+Benchmarks: `benchmark.bat` restarts the network with BatchTimeout 2 s and 250 ms, measures both
+configurations and generates the report (2 to 3 hours); `benchmark_quick.bat` is a quick run. To
+rebuild the report from the collected data:
+
+```bat
+cd client
+python report.py --labels bt250ms bt2s
+```
+
+Chaincode tests (no running network needed):
+
+```bat
+cd chaincode
+go test ./...
+```
+
+To regenerate circuits and keys, run `generate_circuits.bat` (or
+`python circuits/generate_circuits.py`), then `startup.bat`. A new verification key can only be
+loaded on a clean ledger, because the key is write-once.
+
+## Security notes
+
+The prototype includes deliberate simplifications, discussed in the thesis:
+
+- The circuit's trusted setup is run by a single party, and the keys in `circuits/` are only meant
+  to reproduce the measurements.
+- Fabric certificates and keys are generated locally by `startup.bat` and are not part of the
+  repository. The CouchDB credentials in `docker-compose.yaml` are Fabric's development defaults.
+- The distribution of DKG shares is simulated locally (`client/.validators/`, excluded from git),
+  and partial decryptions carry no correctness proof (DLEQ): a wrong contribution makes the
+  request fail.
+- The revealed identity is visible to the whole consortium; a natural extension is a Fabric
+  private data collection.
+- The two RSU witnesses are two identities of the same organization, the network uses a single
+  Raft orderer, and the Law Enforcement role is played by the Transport Authority.
+
+## License
+
+Released under the MIT License, see [`LICENSE`](LICENSE).
